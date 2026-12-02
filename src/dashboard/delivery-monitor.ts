@@ -1,13 +1,15 @@
-import type {
-  DeliveryMonitorItem,
-  DeliveryMonitorPayload,
-  DeliveryMonitorStatus,
+import {
+  deliveryNeedsReview,
+  type DeliveryMonitorItem,
+  type DeliveryMonitorPayload,
+  type DeliveryMonitorStatus,
 } from "../shared/deliveryMonitor";
 
 type DeliveryFilter = "attention" | "active" | "delivered" | "all";
 
 let payload: DeliveryMonitorPayload | undefined;
 let loading = false;
+let lastReview = 0;
 let filter: DeliveryFilter = "attention";
 let search = "";
 
@@ -61,15 +63,11 @@ function trackingUrl(item: DeliveryMonitorItem): string {
   return `https://www.google.com/search?q=${encodeURIComponent(`track ${item.trackingNumber}`)}`;
 }
 
-function attention(item: DeliveryMonitorItem): boolean {
-  return item.delayed || item.status === "exception" || item.status === "delivery_attempt";
-}
-
 function visibleItems(): DeliveryMonitorItem[] {
   const query = search.trim().toLocaleLowerCase("en");
   return (payload?.items || []).filter((item) => {
     const matchesFilter = filter === "all" ||
-      (filter === "attention" && attention(item)) ||
+      (filter === "attention" && deliveryNeedsReview(item)) ||
       (filter === "active" && item.status !== "delivered") ||
       (filter === "delivered" && item.status === "delivered");
     const matchesSearch = !query || `${item.orderNumber} ${item.customerName} ${item.trackingNumber} ${item.carrierCode}`
@@ -79,7 +77,7 @@ function visibleItems(): DeliveryMonitorItem[] {
 }
 
 function renderItem(item: DeliveryMonitorItem): string {
-  const isAttention = attention(item);
+  const isAttention = deliveryNeedsReview(item);
   const tone = item.status === "delivered" ? "delivered" : isAttention ? "critical" : "active";
   const headline = item.status === "exception"
     ? item.exceptionDescription || item.statusDescription || "Carrier exception"
@@ -90,20 +88,25 @@ function renderItem(item: DeliveryMonitorItem): string {
     ? `${item.lastEventDescription}${item.lastEventAt ? ` · ${formatDate(item.lastEventAt)}` : ""}`
     : item.lastCheckError || "Waiting for the next carrier event";
   return `<article class="delivery-row is-${tone}${item.acknowledgedAt ? " is-acknowledged" : ""}" data-delivery-label="${escapeHtml(item.labelId)}">
-    <span class="delivery-row-signal">${item.status === "delivered" ? "✓" : isAttention ? "!" : "→"}</span>
+    <span class="delivery-row-signal">${item.status === "delivered" || item.acknowledgedAt ? "✓" : isAttention ? "!" : "→"}</span>
     <div class="delivery-row-order"><small>ORDER</small><strong>#${escapeHtml(item.orderNumber)}</strong><span>${escapeHtml(item.customerName || "Customer")}</span></div>
     <div class="delivery-row-status"><span class="delivery-status-chip">${escapeHtml(statusLabel(item.status))}</span><strong>${escapeHtml(headline)}</strong><small>${escapeHtml(event)}</small></div>
     <div class="delivery-row-days"><small>IN TRANSIT</small><strong>${item.daysInTransit}</strong><span>${item.daysInTransit === 1 ? "day" : "days"}</span></div>
     <div class="delivery-row-tracking"><small>${escapeHtml(item.carrierCode || "CARRIER")}</small><strong>${escapeHtml(item.trackingNumber)}</strong><a href="${escapeHtml(trackingUrl(item))}" target="_blank" rel="noopener noreferrer">Track package ↗</a></div>
-    <div class="delivery-row-actions">${isAttention && !item.acknowledgedAt ? `<button type="button" data-delivery-ack="${escapeHtml(item.labelId)}">Mark reviewed</button>` : item.acknowledgedAt ? `<span>✓ Reviewed</span>` : ""}</div>
+    <div class="delivery-row-actions">${isAttention ? `<button type="button" data-delivery-ack="${escapeHtml(item.labelId)}">Mark reviewed</button>` : item.acknowledgedAt ? `<span>✓ Reviewed</span>` : ""}</div>
   </article>`;
 }
 
 function render(): void {
   if (!payload) return;
   const { summary, settings, owners, recipient } = payload;
-  const critical = payload.items.filter(attention).length;
-  element<HTMLElement>("#delivery-stat-attention").textContent = String(critical);
+  const pending = payload.items.filter(deliveryNeedsReview);
+  const critical = pending.length;
+  const exceptions = pending.filter((item) => item.status === "exception").length;
+  const delayed = pending.filter((item) => item.delayed).length;
+  const attentionStat = element<HTMLElement>("#delivery-stat-attention");
+  attentionStat.textContent = String(critical);
+  attentionStat.closest("article")?.classList.toggle("is-critical", critical > 0);
   element<HTMLElement>("#delivery-stat-transit").textContent = String(summary.inTransit);
   element<HTMLElement>("#delivery-stat-unscanned").textContent = String(summary.awaitingScan);
   element<HTMLElement>("#delivery-stat-delivered").textContent = String(summary.delivered);
@@ -116,8 +119,8 @@ function render(): void {
   const alertStrip = element<HTMLElement>("#delivery-alert-strip");
   alertStrip.classList.toggle("has-alerts", critical > 0);
   alertStrip.innerHTML = critical > 0
-    ? `<span>!</span><div><strong>${critical} shipment${critical === 1 ? "" : "s"} need attention</strong><p>${summary.exceptions ? `${summary.exceptions} carrier exception${summary.exceptions === 1 ? "" : "s"}. ` : ""}${summary.delayed ? `${summary.delayed} passed the ${settings.delayDays}-day limit.` : ""}</p></div>`
-    : '<span>✓</span><div><strong>No delivery emergencies detected</strong><p>The carrier queue is currently inside the configured limit.</p></div>';
+    ? `<span>!</span><div><strong>${critical} shipment${critical === 1 ? " needs" : "s need"} attention</strong><p>${exceptions ? `${exceptions} carrier exception${exceptions === 1 ? "" : "s"}. ` : ""}${delayed ? `${delayed} passed the ${settings.delayDays}-day limit.` : ""}</p></div>`
+    : '<span>✓</span><div><strong>No shipments pending review</strong><p>Previously reviewed shipments are available under All.</p></div>';
 
   const list = element<HTMLElement>("#delivery-list");
   const items = visibleItems();
@@ -167,16 +170,22 @@ async function requestPayload(url: string, init?: RequestInit): Promise<Delivery
 export async function loadDeliveryMonitor(silent = false): Promise<void> {
   if (loading) return;
   loading = true;
+  const reviewAtRequest = lastReview;
   const refresh = element<HTMLButtonElement>("#delivery-refresh");
   if (!silent) {
     refresh.disabled = true;
     refresh.textContent = "Checking carriers…";
   }
   try {
-    payload = await requestPayload("/api/delivery-monitor");
-    render();
+    const next = await requestPayload("/api/delivery-monitor");
+    if (reviewAtRequest === lastReview) {
+      payload = next;
+      render();
+    }
   } catch (error) {
-    element<HTMLElement>("#delivery-list").innerHTML = `<div class="delivery-empty is-error"><span>!</span><strong>Delivery monitor unavailable</strong><p>${escapeHtml(error instanceof Error ? error.message : "Try again shortly.")}</p></div>`;
+    if (reviewAtRequest === lastReview) {
+      element<HTMLElement>("#delivery-list").innerHTML = `<div class="delivery-empty is-error"><span>!</span><strong>Delivery monitor unavailable</strong><p>${escapeHtml(error instanceof Error ? error.message : "Try again shortly.")}</p></div>`;
+    }
   } finally {
     loading = false;
     refresh.disabled = false;
@@ -187,12 +196,16 @@ export async function loadDeliveryMonitor(silent = false): Promise<void> {
 async function refreshTracking(): Promise<void> {
   if (loading) return;
   loading = true;
+  const reviewAtRequest = lastReview;
   const button = element<HTMLButtonElement>("#delivery-refresh");
   button.disabled = true;
   button.textContent = "Checking carriers…";
   try {
-    payload = await requestPayload("/api/delivery-monitor/refresh", { method: "POST", body: "{}" });
-    render();
+    const next = await requestPayload("/api/delivery-monitor/refresh", { method: "POST", body: "{}" });
+    if (reviewAtRequest === lastReview) {
+      payload = next;
+      render();
+    }
   } catch (error) {
     window.alert(error instanceof Error ? error.message : "Carrier tracking could not be refreshed");
   } finally {
@@ -256,8 +269,14 @@ export function initDeliveryMonitor(): void {
       const response = await fetch(`/api/delivery-monitor/${encodeURIComponent(button.dataset.deliveryAck)}/acknowledge`, {
         method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: "{}",
       });
-      if (!response.ok) throw new Error("The delivery alert could not be acknowledged");
-      await loadDeliveryMonitor(true);
+      const result = await response.json() as { item?: DeliveryMonitorItem };
+      if (!response.ok || !result.item?.acknowledgedAt) throw new Error("The delivery alert could not be acknowledged");
+      lastReview += 1;
+      if (payload) {
+        const reviewed = result.item;
+        payload.items = payload.items.map((item) => item.labelId === reviewed.labelId ? reviewed : item);
+        render();
+      }
     } catch (error) {
       button.disabled = false;
       button.textContent = "Mark reviewed";

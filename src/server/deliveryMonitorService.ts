@@ -202,7 +202,7 @@ export class DeliveryMonitorService {
       delayed: evaluated.delayed,
       alertKind: evaluated.alertKind,
     });
-    if (baseline || !current.alertKind) return;
+    if (baseline || !current.alertKind || current.acknowledgedAt) return;
     const needsAlert = !previous || !previous.alertSentAt ||
       (current.alertKind === "exception" && previous.alertKind !== "exception");
     if (!needsAlert) return;

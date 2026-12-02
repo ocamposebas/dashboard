@@ -14,9 +14,19 @@ test("Pep receives only newly completed orders and updates for orders already sy
     repeatOperations: { operationalRepeat: false },
   } as CommerceOrder);
   const sentOrders: { id: string; status: string; email?: string; line_items?: unknown }[] = [];
+  let heartbeats = 0;
   t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
     if (input.endsWith("/my-stores?store=phase-one-labz")) {
       return Response.json({ stores: [{ slug: "phase-one-labz" }] });
+    }
+    if (input.endsWith("/heartbeat")) {
+      assert.match(new Headers(init?.headers).get("Idempotency-Key") ?? "", /^phase-one-/);
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.store, "phase-one-labz");
+      assert.deepEqual(body.capabilities, ["orders"]);
+      assert.match(body.runtime, /^node@/);
+      heartbeats += 1;
+      return Response.json({ store: "phase-one-labz", received_at: at(0).toISOString() });
     }
     assert.equal(input, "https://pepreviewpro.com/api/v1/orders");
     assert.match(new Headers(init?.headers).get("Idempotency-Key") ?? "", /^phase-one-/);
@@ -25,11 +35,15 @@ test("Pep receives only newly completed orders and updates for orders already sy
     return Response.json({ results: [{ id: body.orders[0]?.id, status: "created" }] });
   });
   let encryptedKey = "";
+  let lastHeartbeat: Date | undefined;
   const query = async (sql: string, values?: string[]) => {
-    if (sql.includes("INSERT INTO pep_review_connection")) encryptedKey = values?.[0] ?? "";
+    if (sql.includes("INSERT INTO pep_review_connection")) {
+      encryptedKey = values?.[0] ?? "";
+      lastHeartbeat = new Date(values?.[1] ?? "");
+    }
     if (sql.includes("pg_try_advisory_lock")) return { rows: [{ locked: true }] };
     if (sql.includes("SELECT * FROM pep_review_connection")) return {
-      rows: [{ encrypted_key: encryptedKey, enabled_at: at(60), cursor_at: at(10) }],
+      rows: [{ encrypted_key: encryptedKey, enabled_at: at(60), cursor_at: at(10), last_heartbeat_at: lastHeartbeat }],
     };
     if (sql.includes("SELECT order_id, last_status")) return {
       rows: [{ order_id: "3", last_status: "completed" }],
@@ -49,6 +63,7 @@ test("Pep receives only newly completed orders and updates for orders already sy
   await integration.close();
 
   assert.deepEqual(sentOrders.map(({ id, status }) => [id, status]), [["2", "completed"], ["3", "cancelled"]]);
+  assert.equal(heartbeats, 1);
   assert.equal(sentOrders[0]?.email, "buyer@example.com");
   assert.equal(JSON.stringify(sentOrders).includes("Private address"), false);
   assert.deepEqual(sentOrders[1], { id: "3", status: "cancelled" });

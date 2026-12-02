@@ -3626,7 +3626,7 @@ export function createMonitorServer(
               json(response, 200, { success: true });
             } catch (error: unknown) {
               json(response, 400, { error: error instanceof Error &&
-                /^(Enter the PepReviewPro|This key could not verify|PepReviewPro returned HTTP)/.test(error.message)
+                /^(Enter the PepReviewPro|This key could not verify|PepReviewPro (returned HTTP|needs a store key|did not confirm the store connection))/.test(error.message)
                 ? error.message : "Could not connect to PepReviewPro." });
             }
           } else if (request.method === "PATCH") {

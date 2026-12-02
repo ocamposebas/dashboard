@@ -144,6 +144,11 @@ export function evaluateDeliveryTracking(input: {
   };
 }
 
+export function deliveryNeedsReview(item: Pick<DeliveryMonitorItem, "acknowledgedAt" | "delayed" | "status">): boolean {
+  return !item.acknowledgedAt && item.status !== "delivered" &&
+    (item.delayed || item.status === "exception" || item.status === "delivery_attempt");
+}
+
 export function summarizeDeliveries(items: DeliveryMonitorItem[]): DeliveryMonitorSummary {
   return items.reduce<DeliveryMonitorSummary>((summary, item) => {
     summary.total += 1;

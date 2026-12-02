@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  deliveryNeedsReview,
   deliveryStatusFromCode,
   evaluateDeliveryTracking,
   summarizeDeliveries,
@@ -12,6 +13,14 @@ import type { DeliveryMonitorRepository } from "../src/server/deliveryMonitorRep
 import type { PresenceStore } from "../src/server/presenceStore.js";
 import type { ShipStationGateway } from "../src/server/shipStationGateway.js";
 import type { WooCommerceGateway } from "../src/server/wooCommerceGateway.js";
+
+test("reviewed shipments do not count as open alerts", () => {
+  const late = { delayed: true, status: "in_transit" as const, acknowledgedAt: null };
+  assert.equal(deliveryNeedsReview(late), true);
+  assert.equal(deliveryNeedsReview({ ...late, acknowledgedAt: "2026-11-06T00:00:00.000Z" }), false);
+  assert.equal(deliveryNeedsReview({ ...late, status: "delivered" }), false);
+  assert.equal(deliveryNeedsReview({ ...late, delayed: false, status: "delivery_attempt" }), true);
+});
 
 test("delivery tracking turns an undelivered five-day shipment into one delayed alert", () => {
   const result = evaluateDeliveryTracking({

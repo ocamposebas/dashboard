@@ -31,14 +31,17 @@ export async function loadCustomerReviews() {
   try {
     const { invitations, pep, canConnectPep } = await callReviews() as {
       invitations: Invitation[];
-      pep?: { connected: boolean; lastSuccess: string | null; error: string | null };
+      pep?: { connected: boolean; lastSuccess: string | null; error: string | null; lastHeartbeat: string | null; heartbeatError: string | null };
       canConnectPep: boolean;
     };
     if (pepConnection) pepConnection.hidden = !canConnectPep;
     if (pepStatus) {
-      pepStatus.textContent = !pep ? "" : pep.error ??
-        (pep.connected ? pep.lastSuccess ? "Connected · WooCommerce sync is active." :
-          "Connected · Waiting for the first WooCommerce scan." : "PepReviewPro is not connected yet.");
+      if (!pep) pepStatus.textContent = "PepReviewPro sync is unavailable.";
+      else if (!pep.connected) pepStatus.textContent = "PepReviewPro is not connected yet. Add the store key to connect.";
+      else pepStatus.textContent = pep.heartbeatError || pep.error ||
+        (pep.lastHeartbeat
+          ? pep.lastSuccess ? "Connected · WooCommerce sync is active." : "Connected · Waiting for the first WooCommerce scan."
+          : "Store key saved · Waiting for confirmation from PepReviewPro.");
     }
     list.replaceChildren();
     if (!invitations.length) list.textContent = "No invitations yet.";

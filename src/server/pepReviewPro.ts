@@ -6,6 +6,7 @@ const API = "https://pepreviewpro.com/api/v1";
 const STORE = "phase-one-labz";
 const SYNC_INTERVAL_MS = 5 * 60_000;
 const SYNC_OVERLAP_MS = 10 * 60_000;
+const HEARTBEAT_INTERVAL_MS = 12 * 60 * 60_000;
 
 type PepStatus = "completed" | "refunded" | "cancelled";
 
@@ -15,6 +16,8 @@ type Connection = {
   cursor_at: Date;
   last_success: Date | null;
   last_error: string | null;
+  last_heartbeat_at: Date | null;
+  heartbeat_error: string | null;
 };
 
 function orderPayload(order: CommerceOrder, status: PepStatus) {
@@ -62,27 +65,31 @@ export class PepReviewPro {
     const response = await this.request("/my-stores?store=" + STORE, key);
     const data = await response.json() as { stores?: { slug?: string }[] };
     if (!data.stores?.some((store) => store.slug === STORE)) throw new Error("This key could not verify the Phase One Labz store.");
+    const heartbeatAt = await this.reportConnection(key);
 
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", this.encryptionKey, iv);
     const contents = Buffer.concat([cipher.update(key, "utf8"), cipher.final()]);
     const encrypted = Buffer.concat([iv, cipher.getAuthTag(), contents]).toString("base64url");
     await this.database.query(
-      `INSERT INTO pep_review_connection (id, encrypted_key, enabled_at, cursor_at)
-       VALUES (1, $1, now(), now())
-       ON CONFLICT (id) DO UPDATE SET encrypted_key = EXCLUDED.encrypted_key, last_error = NULL`, [encrypted],
+      `INSERT INTO pep_review_connection (id, encrypted_key, enabled_at, cursor_at, last_heartbeat_at)
+       VALUES (1, $1, now(), now(), $2)
+       ON CONFLICT (id) DO UPDATE SET encrypted_key = EXCLUDED.encrypted_key, last_error = NULL,
+         last_heartbeat_at = EXCLUDED.last_heartbeat_at, heartbeat_error = NULL`, [encrypted, heartbeatAt],
     );
     this.scheduleSync();
   }
 
   async status() {
-    const { rows } = await this.database.query<Pick<Connection, "last_success" | "last_error">>(
-      "SELECT last_success, last_error FROM pep_review_connection WHERE id = 1",
+    const { rows } = await this.database.query<Pick<Connection, "last_success" | "last_error" | "last_heartbeat_at" | "heartbeat_error">>(
+      "SELECT last_success, last_error, last_heartbeat_at, heartbeat_error FROM pep_review_connection WHERE id = 1",
     );
     return {
       connected: Boolean(rows.length),
       lastSuccess: rows[0]?.last_success?.toISOString() ?? null,
       error: rows[0]?.last_error ?? null,
+      lastHeartbeat: rows[0]?.last_heartbeat_at?.toISOString() ?? null,
+      heartbeatError: rows[0]?.heartbeat_error ?? null,
     };
   }
 
@@ -104,18 +111,38 @@ export class PepReviewPro {
     }).finally(() => { this.pending = undefined; });
   }
 
-  private async request(path: string, key: string, body?: string): Promise<Response> {
+  private async request(path: string, key: string, body?: string, period?: string): Promise<Response> {
     const headers = new Headers({ Authorization: "Bearer " + key, Accept: "application/json" });
     if (body) {
       headers.set("Content-Type", "application/json");
-      headers.set("Idempotency-Key", "phase-one-" + createHash("sha256").update(body).digest("hex"));
+      const requestIdentity = period === undefined ? body : `${path}\n${period}\n${body}`;
+      headers.set("Idempotency-Key", "phase-one-" + createHash("sha256").update(requestIdentity).digest("hex"));
     }
     const response = await fetch(API + path, {
       method: body ? "POST" : "GET", headers, ...(body ? { body } : {}),
       redirect: "error", signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw new Error(`PepReviewPro returned HTTP ${response.status}.`);
+    if (!response.ok) {
+      if (path === "/heartbeat" && response.status === 403) {
+        const failure = await response.json().catch(() => null) as { error?: { code?: string } } | null;
+        if (failure?.error?.code === "insufficient_scope") {
+          throw new Error("PepReviewPro needs a store key with the store:write permission to verify the connection.");
+        }
+      }
+      throw new Error(`PepReviewPro returned HTTP ${response.status}.`);
+    }
     return response;
+  }
+
+  private async reportConnection(key: string): Promise<string> {
+    const payload = JSON.stringify({ store: STORE, runtime: "node@" + process.versions.node, capabilities: ["orders"] });
+    const window = String(Math.floor(Date.now() / HEARTBEAT_INTERVAL_MS));
+    const response = await this.request("/heartbeat", key, payload, window);
+    const receipt = await response.json() as { store?: string; received_at?: string };
+    if (receipt.store !== STORE || !receipt.received_at || !Number.isFinite(Date.parse(receipt.received_at))) {
+      throw new Error("PepReviewPro did not confirm the store connection.");
+    }
+    return receipt.received_at;
   }
 
   private async sync(): Promise<void> {
@@ -127,12 +154,26 @@ export class PepReviewPro {
         const connection = rows[0];
         if (!connection) return;
         const end = new Date(Date.now() - 60_000);
-        if (end <= connection.cursor_at) return;
         const from = new Date(Math.max(connection.enabled_at.getTime(), connection.cursor_at.getTime() - SYNC_OVERLAP_MS));
         const encrypted = Buffer.from(connection.encrypted_key, "base64url");
         const decipher = createDecipheriv("aes-256-gcm", this.encryptionKey, encrypted.subarray(0, 12));
         decipher.setAuthTag(encrypted.subarray(12, 28));
         const key = Buffer.concat([decipher.update(encrypted.subarray(28)), decipher.final()]).toString("utf8");
+
+        if (!connection.last_heartbeat_at || Date.now() - connection.last_heartbeat_at.getTime() >= HEARTBEAT_INTERVAL_MS) {
+          try {
+            const heartbeatAt = await this.reportConnection(key);
+            await client.query(
+              "UPDATE pep_review_connection SET last_heartbeat_at = $1, heartbeat_error = NULL WHERE id = 1 AND encrypted_key = $2",
+              [heartbeatAt, connection.encrypted_key],
+            );
+          } catch (error) {
+            const message = error instanceof Error && /^PepReviewPro (returned HTTP \d{3}\.|did not confirm the store connection\.|needs a store key with the store:write permission to verify the connection\.)$/.test(error.message)
+              ? error.message : "PepReviewPro connection check will retry.";
+            await client.query("UPDATE pep_review_connection SET heartbeat_error = $1 WHERE id = 1 AND encrypted_key = $2", [message, connection.encrypted_key]);
+          }
+        }
+        if (end <= connection.cursor_at) return;
 
         const orders = (await this.commerce.listOrdersModifiedSince(from.toISOString(), end.toISOString()))
           .filter((order) => order.modifiedAt && Date.parse(order.modifiedAt) <= end.getTime());
