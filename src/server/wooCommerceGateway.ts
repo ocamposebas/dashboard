@@ -2361,7 +2361,7 @@ export class WooCommerceGateway {
     });
   }
 
-  async listOrdersModifiedSince(after: string, _before: string): Promise<CommerceOrder[]> {
+  async listOrdersModifiedSince(after: string, _before: string, options: { datesAreGmt?: boolean } = {}): Promise<CommerceOrder[]> {
     const fields = "id,customer_id,number,status,currency,total,total_tax,cart_tax,shipping_total,shipping_tax,discount_total,discount_tax,payment_method,payment_method_title,transaction_id,customer_note,date_created_gmt,date_modified_gmt,date_paid_gmt,date_completed_gmt,billing,shipping,line_items,fee_lines,coupon_lines,refunds,meta_data";
     // WooCommerce applies the store offset twice to modified_before on some sites
     // when dates_are_gmt is present. That can exclude the newest orders from an
@@ -2369,6 +2369,7 @@ export class WooCommerceGateway {
     // open upper bound is both safe and idempotent and cannot lose recent sales.
     const payload = await this.requestAllPages("orders", {
       modified_after: after,
+      ...(options.datesAreGmt ? { dates_are_gmt: "true" } : {}),
       orderby: "modified",
       order: "asc",
       status: "any",

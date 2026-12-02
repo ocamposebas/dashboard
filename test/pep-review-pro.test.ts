@@ -55,9 +55,13 @@ test("Pep receives only newly completed orders and updates for orders already sy
     withClient: async (callback: (client: { query: typeof query }) => Promise<void>) => callback({ query }),
   } as unknown as Database;
   const integration = new PepReviewPro(database, {
-    listOrdersModifiedSince: async () => [
-      order(1, 120), order(2, 5), order(3, 120, "cancelled"), order(4, 5, "processing"),
-    ],
+    listOrdersModifiedSince: async (_after, _before, options) => {
+      assert.deepEqual(options, { datesAreGmt: true });
+      return [
+        order(1, 120), order(2, 5), order(3, 120, "cancelled"), order(4, 5, "processing"),
+        { ...order(5, 25), modifiedAt: at(25).toISOString() },
+      ];
+    },
   }, "test-only-signing-secret");
   await integration.connect("sk_live_testonly_value_for_review_sync");
   await integration.close();

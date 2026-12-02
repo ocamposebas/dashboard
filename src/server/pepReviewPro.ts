@@ -175,8 +175,11 @@ export class PepReviewPro {
         }
         if (end <= connection.cursor_at) return;
 
-        const orders = (await this.commerce.listOrdersModifiedSince(from.toISOString(), end.toISOString()))
-          .filter((order) => order.modifiedAt && Date.parse(order.modifiedAt) <= end.getTime());
+        const orders = (await this.commerce.listOrdersModifiedSince(from.toISOString(), end.toISOString(), { datesAreGmt: true }))
+          .filter((order) => {
+            const modifiedAt = Date.parse(order.modifiedAt ?? "");
+            return modifiedAt >= from.getTime() && modifiedAt <= end.getTime();
+          });
         const acknowledged = orders.length ? await client.query<{ order_id: string; last_status: PepStatus }>(
           "SELECT order_id, last_status FROM pep_review_sent_orders WHERE order_id = ANY($1::bigint[])",
           [orders.map((order) => order.id)],
