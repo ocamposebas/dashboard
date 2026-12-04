@@ -1,24 +1,28 @@
-.customer-access-dialog {
-  width: min(620px, calc(100% - 32px));
-  max-height: min(85dvh, 760px);
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--text);
-}
-.customer-access-dialog::backdrop { background: rgb(0 0 0 / 62%); }
-.customer-access-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.customer-access-dialog h2, .customer-access-dialog h3 { margin: 0; }
-#customer-access-form { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; margin-top: 20px; }
+.customer-access-tabs { display: flex; gap: 8px; margin: 0 0 16px; }
+.customer-access-workspace { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.customer-access-workspace[hidden], .customer-access-tabs[hidden], #customer-access-suggestions[hidden], #customer-access-preview[hidden], #customer-directory-actions[hidden] { display: none; }
+.customer-access-tabs [aria-pressed="true"], .customer-access-list-controls [aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: inset 0 -2px var(--accent, #78c7d9); }
+.customer-access-editor, .customer-access-register { padding: 20px; min-width: 0; }
+.customer-access-workspace h2 { margin: 0; font-size: 19px; }
+.customer-access-workspace header p, #customer-access-list header span, #customer-access-list small { color: var(--muted, #8190a3); }
+.customer-access-workspace header p { margin: 5px 0 0; }
+#customer-access-form { display: grid; gap: 14px; margin-top: 18px; }
 #customer-access-form label { display: grid; gap: 6px; font-weight: 600; }
-#customer-access-form :is(input, select, textarea) { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: inherit; font: inherit; }
-.customer-access-reason { grid-column: 1 / -1; }
-#customer-access-form button { justify-self: start; }
+#customer-access-form :is(input, select, textarea) { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; }
+#customer-access-form > button { justify-self: start; }
 #customer-access-status:empty { display: none; }
-#customer-access-list { margin-top: 20px; }
-#customer-access-list article { position: relative; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-#customer-access-list article p { margin: 5px 0; white-space: pre-wrap; }
-#customer-access-list article button { margin: 9px 0 0; }
-#customer-access-list details { margin-top: 14px; }
-@media (max-width: 500px) { #customer-access-form { grid-template-columns: 1fr; } }
+#customer-access-status { margin: 14px 0 0; overflow-wrap: anywhere; }
+#customer-access-suggestions { display: grid; margin-top: 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+#customer-access-suggestions button { text-align: left; padding: 8px 10px; border: 0; background: var(--surface); color: inherit; overflow-wrap: anywhere; }
+#customer-access-suggestions button + button { border-top: 1px solid var(--line); }
+#customer-access-suggestions button:is(:hover, :focus-visible) { background: var(--panel); outline-offset: -2px; }
+#customer-access-suggestions button span, #customer-access-preview span, #customer-access-list header span { display: block; margin-top: 3px; font-size: 12px; }
+#customer-access-preview { display: grid; gap: 2px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.customer-access-register > header, #customer-access-list article header, .customer-access-list-controls { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.customer-access-list-controls { margin: 14px 0 0; align-items: center; flex-wrap: wrap; }
+.customer-access-list-controls > div { display: flex; gap: 6px; }
+#customer-access-list article { padding: 15px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#customer-access-list article p { margin: 6px 0; white-space: pre-wrap; }
+.customer-access-coverage { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.customer-access-coverage span { border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; font-size: 11px; }
+@media (max-width: 850px) { .customer-access-workspace { grid-template-columns: 1fr; } }

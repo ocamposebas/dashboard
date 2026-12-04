@@ -323,8 +323,13 @@
           </section>
 
           <section class="view-panel" data-view-panel="customers" aria-labelledby="customers-title">
-            <div class="page-header customer-page-header"><div><p class="eyebrow">Customer operations</p><h1 id="customers-title">Customer directory</h1><p class="page-description">Every account, guest buyer, order, reward balance and relationship detail in one governed record.</p></div><div class="page-actions"><span class="customer-sync" id="customer-sync"><i></i><b>Waiting to sync</b></span><button class="button button--secondary" id="refresh-customers" type="button">Refresh directory</button></div></div>
-            <div class="customer-trust-strip"><div><span class="customer-trust-mark">P1</span><div><strong>The live store remains the source of truth</strong><p>Customer identities and reward records stay intact. This workspace organizes them without replacing or duplicating the original data.</p></div></div><span id="customer-record-status">Preparing complete customer records</span><button class="button button--secondary" id="open-customer-access" type="button" hidden>Access blocks</button></div>
+            <div class="page-header customer-page-header"><div><p class="eyebrow">Customer operations</p><h1 id="customers-title">Customer directory</h1><p class="page-description" id="customers-description">Every account, guest buyer, order, reward balance and relationship detail in one governed record.</p><p class="page-description" id="customer-access-description" hidden>Manage storefront restrictions and review past blocks.</p></div><div class="page-actions" id="customer-directory-actions"><span class="customer-sync" id="customer-sync"><i></i><b>Waiting to sync</b></span><button class="button button--secondary" id="refresh-customers" type="button">Refresh directory</button></div></div>
+            <nav class="customer-access-tabs" id="customer-access-tabs" aria-label="Customers" hidden>
+              <button class="button button--secondary" id="open-customer-directory" type="button" aria-pressed="true">Directory</button>
+              <button class="button button--secondary" id="open-customer-access" type="button" aria-pressed="false">Access blocks</button>
+            </nav>
+            <div id="customer-directory-view">
+            <div class="customer-trust-strip"><div><span class="customer-trust-mark">P1</span><div><strong>The live store remains the source of truth</strong><p>Customer identities and reward records stay intact. This workspace organizes them without replacing or duplicating the original data.</p></div></div><span id="customer-record-status">Preparing complete customer records</span></div>
             <div class="customer-kpi-grid"><article><span>Total profiles</span><strong id="customer-total-profiles">—</strong><small id="customer-profile-breakdown">Registered accounts + guest buyers</small></article><article><span>Customers with orders</span><strong id="customer-paying-count">—</strong><small>Complete historical order matching</small></article><article><span>Lifetime customer value</span><strong id="customer-lifetime-revenue">—</strong><small>Net of recorded refunds</small></article><article class="customer-points-kpi"><span>Points in circulation</span><strong id="customer-points-outstanding">—</strong><small id="customer-points-status">Checking live reward balances</small></article><article><span>Store credit</span><strong id="customer-credit-outstanding">—</strong><small>Current outstanding balance</small></article></div>
             <article class="surface customer-directory-surface">
               <div class="customer-directory-toolbar"><div class="customer-directory-title"><p class="section-kicker">Complete directory</p><h2>All customers</h2><span id="customer-directory-count">Loading records…</span></div><div class="customer-directory-controls"><div class="table-tabs customer-tabs"><button class="is-active" type="button" data-customer-filter="all">All</button><button type="button" data-customer-filter="buyers">Buyers</button><button type="button" data-customer-filter="registered">Registered</button><button type="button" data-customer-filter="guest">Guest buyers</button><button type="button" data-customer-filter="rewards">With points</button></div><label class="customer-sort"><span>Sort</span><select id="customer-sort"><option value="recent">Latest order</option><option value="spend">Highest value</option><option value="orders">Most orders</option><option value="points">Most points</option><option value="registered">Newest account</option><option value="name">Name A–Z</option></select></label><label class="table-search customer-search"><span>⌕</span><input id="customer-search" type="search" placeholder="Search name, email, phone or order" /></label></div></div>
@@ -332,6 +337,28 @@
               <div class="table-scroll" id="customer-table-wrap" hidden><table class="customer-table"><thead><tr><th>Customer</th><th>Account</th><th>Contact</th><th>Orders</th><th>Net spend</th><th>Points</th><th>Store credit</th><th>Last order</th><th></th></tr></thead><tbody id="customers-table-body"></tbody></table></div>
               <div class="customer-pagination" id="customer-pagination" hidden><span id="customer-page-summary">1–50 of 0</span><div><button id="customer-page-previous" type="button" aria-label="Previous customers">←</button><span id="customer-page-number">Page 1</span><button id="customer-page-next" type="button" aria-label="Next customers">→</button></div></div>
             </article>
+            </div>
+            <section class="customer-access-workspace" id="customer-access-workspace" aria-labelledby="customer-access-title" hidden>
+              <aside class="surface customer-access-editor">
+                <header><h2 id="customer-access-title">Block storefront access</h2><p>Select a customer or enter an IP directly.</p></header>
+                <form id="customer-access-form">
+                  <label>Block by<select name="kind"><option value="account">Customer</option><option value="ip">IP address only</option></select></label>
+                  <div class="customer-access-target"><label><span id="customer-access-target-label">Customer name or email</span><input name="target" type="text" maxlength="254" autocomplete="off" required /></label><div id="customer-access-suggestions" hidden></div></div>
+                  <div id="customer-access-preview" aria-live="polite" hidden></div>
+                  <label>Reason<textarea name="reason" minlength="3" maxlength="500" rows="3" placeholder="Why is this access being blocked?" required></textarea></label>
+                  <button class="button button--primary" type="submit">Block customer</button>
+                </form>
+                <p id="customer-access-status" role="status" aria-live="polite"></p>
+              </aside>
+              <article class="surface customer-access-register">
+                <header><div><h2>Block register</h2><p id="customer-access-count">Loading…</p></div><button class="button button--secondary" id="customer-access-refresh" type="button">Refresh</button></header>
+                <div class="customer-access-list-controls">
+                  <div aria-label="Block status"><button class="button button--secondary" id="customer-access-active" type="button" aria-pressed="true">Active</button><button class="button button--secondary" id="customer-access-history" type="button" aria-pressed="false">History</button></div>
+                  <label class="table-search"><span>Search</span><input type="search" id="customer-access-search" placeholder="Email, IP, or reason" /></label>
+                </div>
+                <div id="customer-access-list" aria-live="polite"></div>
+              </article>
+            </section>
           </section>
 
           <section class="view-panel affiliate-admin" data-view-panel="affiliates" aria-labelledby="affiliates-title">
@@ -773,17 +800,6 @@
     </div>
     <button class="action-dialog-backdrop" id="password-reset-backdrop" type="button" aria-label="Close password reset" hidden></button>
 
-    <dialog class="customer-access-dialog" id="customer-access-dialog" aria-labelledby="customer-access-title">
-      <header><h2 id="customer-access-title">Storefront access blocks</h2><form method="dialog"><button class="button button--secondary" aria-label="Close access blocks">Close</button></form></header>
-      <form id="customer-access-form">
-        <label>Block by<select name="kind"><option value="account">Customer email or account</option><option value="ip">IP address</option></select></label>
-        <label><span id="customer-access-target-label">Customer email</span><input name="target" type="email" maxlength="254" required /></label>
-        <label class="customer-access-reason">Reason<textarea name="reason" minlength="3" maxlength="500" rows="2" required></textarea></label>
-        <button class="button button--primary" type="submit">Block access</button>
-      </form>
-      <p id="customer-access-status" role="status" aria-live="polite"></p>
-      <div id="customer-access-list"></div>
-    </dialog>
     <aside class="customer-drawer" id="customer-drawer" role="dialog" aria-modal="true" aria-labelledby="customer-drawer-title" hidden>
       <div class="drawer-head customer-drawer-head"><div><p class="eyebrow">Customer 360</p><div class="customer-title-line"><span class="customer-drawer-avatar" id="customer-drawer-avatar">P1</span><div><h2 id="customer-drawer-title">Customer profile</h2><span id="customer-drawer-subtitle">Identity, value, orders and rewards</span></div><span class="customer-account-badge" id="customer-drawer-account">Registered</span></div></div><button type="button" id="close-customer-drawer" aria-label="Close">×</button></div>
       <div class="customer-drawer-loading" id="customer-drawer-loading" hidden><span></span><strong>Loading customer record…</strong></div>

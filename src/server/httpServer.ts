@@ -163,7 +163,7 @@ import {
   ResearchConsentRepository,
   type ResearcherType,
 } from "./researchConsentRepository.js";
-import { CustomerAccessBlocks, parseCustomerAccessBlock } from "./customerAccessBlocks.js";
+import { CustomerAccessBlocks, customerAccessEmail, normalizeAccessIp, parseCustomerAccessBlock } from "./customerAccessBlocks.js";
 import {
   ProductLocationError,
   ProductLocationRepository,
@@ -2448,6 +2448,35 @@ export function createMonitorServer(
         }
         response.setHeader("Cache-Control", "private, no-store");
         json(response, 200, await customerAccessBlocks.enforcementSnapshot(config.affiliateServiceSecret));
+        return;
+      }
+
+      if (url.pathname === "/api/internal/customer-access-observations" && request.method === "POST") {
+        if (!affiliateServiceRequestAllowed(request, config)) {
+          json(response, 401, { error: "Storefront service authentication is required" });
+          return;
+        }
+        if (!customerAccessBlocks) {
+          json(response, 503, { error: "The access block registry is unavailable" });
+          return;
+        }
+        let customerId: number;
+        let ip: string;
+        try {
+          const input = JSON.parse(await readBody(request, 4096)) as Record<string, unknown>;
+          customerId = typeof input.customerId === "number" ? input.customerId : 0;
+          ip = typeof input.ip === "string" ? normalizeAccessIp(input.ip.trim()) : "";
+        } catch {
+          json(response, 400, { error: "Invalid customer access observation" });
+          return;
+        }
+        if (!Number.isSafeInteger(customerId) || customerId <= 0 || !ip) {
+          json(response, 400, { error: "A verified customer and IP address are required" });
+          return;
+        }
+        await customerAccessBlocks.rememberVerifiedIp(customerId, ip);
+        response.writeHead(204, { "Cache-Control": "private, no-store" });
+        response.end();
         return;
       }
 
@@ -5966,7 +5995,8 @@ export function createMonitorServer(
         return;
       }
 
-      if (url.pathname === "/api/customers/access-blocks" && ["GET", "POST", "PATCH"].includes(request.method || "")) {
+      const previewAccessBlock = url.pathname === "/api/customers/access-blocks/preview" && request.method === "POST";
+      if (previewAccessBlock || (url.pathname === "/api/customers/access-blocks" && ["GET", "POST", "PATCH"].includes(request.method || ""))) {
         if (!canAdminister || (request.method !== "GET" && !isLoginOriginAllowed(request, config))) {
           json(response, 403, { error: "Administrator access is required" });
           return;
@@ -5989,12 +6019,37 @@ export function createMonitorServer(
           json(response, 400, { error: "Invalid access block request" });
           return;
         }
+        if (previewAccessBlock) {
+          const email = customerAccessEmail(input.target);
+          if (!email) { json(response, 400, { error: "Enter a valid customer email." }); return; }
+          try {
+            if (!commerce) throw new Error("Customer directory unavailable");
+            const identity = await commerce.findCustomerIdentityByEmail(email);
+            const verifiedIp = identity ? await customerAccessBlocks.verifiedIp(identity.id) : null;
+            json(response, 200, { email, customerId: identity?.id ?? null, customerName: identity?.displayName ?? null, verifiedIp });
+          } catch {
+            json(response, 502, { error: "The customer details could not be verified. Try again." });
+          }
+          return;
+        }
         const actor = `${currentUser.displayName} (${currentUser.username})`;
         if (request.method === "POST") {
           let block;
           try { block = parseCustomerAccessBlock(input); }
           catch (error) { json(response, 400, { error: (error as Error).message }); return; }
-          if (!await customerAccessBlocks.add(block, actor)) {
+          let customerName: string | null = null;
+          if (block.kind === "account") {
+            try {
+              if (!commerce) throw new Error("Customer directory unavailable");
+              const identity = await commerce.findCustomerIdentityByEmail(block.target);
+              block.customerId = identity?.id ?? null;
+              customerName = identity?.displayName ?? null;
+            } catch {
+              json(response, 502, { error: "The customer account could not be verified. Try again." });
+              return;
+            }
+          }
+          if (!await customerAccessBlocks.add(block, actor, customerName)) {
             json(response, 409, { error: "An active block already exists for this account or address." });
             return;
           }
