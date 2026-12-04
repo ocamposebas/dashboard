@@ -323,10 +323,10 @@
           </section>
 
           <section class="view-panel" data-view-panel="customers" aria-labelledby="customers-title">
-            <div class="page-header customer-page-header"><div><p class="eyebrow">Customer operations</p><h1 id="customers-title">Customer directory</h1><p class="page-description" id="customers-description">Every account, guest buyer, order, reward balance and relationship detail in one governed record.</p><p class="page-description" id="customer-access-description" hidden>Manage storefront restrictions and review past blocks.</p></div><div class="page-actions" id="customer-directory-actions"><span class="customer-sync" id="customer-sync"><i></i><b>Waiting to sync</b></span><button class="button button--secondary" id="refresh-customers" type="button">Refresh directory</button></div></div>
+            <div class="page-header customer-page-header"><div><p class="eyebrow">Customer operations</p><h1 id="customers-title">Customer directory</h1><p class="page-description" id="customers-description">Every account, guest buyer, order, reward balance and relationship detail in one governed record.</p><p class="page-description" id="customer-access-description" hidden>Manage who can access the storefront.</p></div><div class="page-actions" id="customer-directory-actions"><span class="customer-sync" id="customer-sync"><i></i><b>Waiting to sync</b></span><button class="button button--secondary" id="refresh-customers" type="button">Refresh directory</button></div></div>
             <nav class="customer-access-tabs" id="customer-access-tabs" aria-label="Customers" hidden>
-              <button class="button button--secondary" id="open-customer-directory" type="button" aria-pressed="true">Directory</button>
-              <button class="button button--secondary" id="open-customer-access" type="button" aria-pressed="false">Access blocks</button>
+              <button id="open-customer-directory" type="button" aria-pressed="true">Directory</button>
+              <button id="open-customer-access" type="button" aria-pressed="false">Access blocks</button>
             </nav>
             <div id="customer-directory-view">
             <div class="customer-trust-strip"><div><span class="customer-trust-mark">P1</span><div><strong>The live store remains the source of truth</strong><p>Customer identities and reward records stay intact. This workspace organizes them without replacing or duplicating the original data.</p></div></div><span id="customer-record-status">Preparing complete customer records</span></div>
@@ -338,26 +338,46 @@
               <div class="customer-pagination" id="customer-pagination" hidden><span id="customer-page-summary">1–50 of 0</span><div><button id="customer-page-previous" type="button" aria-label="Previous customers">←</button><span id="customer-page-number">Page 1</span><button id="customer-page-next" type="button" aria-label="Next customers">→</button></div></div>
             </article>
             </div>
-            <section class="customer-access-workspace" id="customer-access-workspace" aria-labelledby="customer-access-title" hidden>
-              <aside class="surface customer-access-editor">
-                <header><h2 id="customer-access-title">Block storefront access</h2><p>Select a customer or enter an IP directly.</p></header>
-                <form id="customer-access-form">
-                  <label>Block by<select name="kind"><option value="account">Customer</option><option value="ip">IP address only</option></select></label>
-                  <div class="customer-access-target"><label><span id="customer-access-target-label">Customer name or email</span><input name="target" type="text" maxlength="254" autocomplete="off" required /></label><div id="customer-access-suggestions" hidden></div></div>
-                  <div id="customer-access-preview" aria-live="polite" hidden></div>
-                  <label>Reason<textarea name="reason" minlength="3" maxlength="500" rows="3" placeholder="Why is this access being blocked?" required></textarea></label>
-                  <button class="button button--primary" type="submit">Block customer</button>
-                </form>
-                <p id="customer-access-status" role="status" aria-live="polite"></p>
-              </aside>
-              <article class="surface customer-access-register">
-                <header><div><h2>Block register</h2><p id="customer-access-count">Loading…</p></div><button class="button button--secondary" id="customer-access-refresh" type="button">Refresh</button></header>
-                <div class="customer-access-list-controls">
-                  <div aria-label="Block status"><button class="button button--secondary" id="customer-access-active" type="button" aria-pressed="true">Active</button><button class="button button--secondary" id="customer-access-history" type="button" aria-pressed="false">History</button></div>
-                  <label class="table-search"><span>Search</span><input type="search" id="customer-access-search" placeholder="Email, IP, or reason" /></label>
+            <section class="surface customer-access-workspace" id="customer-access-workspace" aria-labelledby="customer-access-list-title" hidden>
+              <header class="customer-access-header">
+                <h2 id="customer-access-list-title">Access blocks</h2>
+                <div class="customer-access-actions">
+                  <button class="button button--secondary" id="customer-access-refresh" type="button">Refresh</button>
+                  <button class="button button--primary" id="customer-access-new" type="button" aria-controls="customer-access-editor" aria-expanded="false"><span aria-hidden="true">+</span> New block</button>
                 </div>
-                <div id="customer-access-list" aria-live="polite"></div>
-              </article>
+              </header>
+              <div class="customer-access-toolbar">
+                <div class="customer-access-switch" role="group" aria-label="Block status">
+                  <button id="customer-access-active" type="button" aria-pressed="true">Active <span id="customer-access-count" hidden></span></button>
+                  <button id="customer-access-history" type="button" aria-pressed="false">History</button>
+                </div>
+                <label class="customer-access-search"><span aria-hidden="true"></span><input type="search" id="customer-access-search" aria-label="Search access blocks" placeholder="Search name, email, IP or reason" /></label>
+              </div>
+              <section class="customer-access-editor" id="customer-access-editor" aria-labelledby="customer-access-title" hidden>
+                <header class="customer-access-editor-header">
+                  <h3 id="customer-access-title">New access block</h3>
+                  <div class="customer-access-switch" role="group" aria-label="Block by">
+                    <button id="customer-access-mode-account" type="button" aria-pressed="true">Customer</button>
+                    <button id="customer-access-mode-ip" type="button" aria-pressed="false">IP only</button>
+                  </div>
+                </header>
+                <form id="customer-access-form">
+                  <div class="customer-access-target">
+                    <label><span id="customer-access-target-label">Customer name or email</span><input name="target" type="text" maxlength="254" autocomplete="off" required /></label>
+                    <div id="customer-access-suggestions" hidden></div>
+                    <div id="customer-access-preview" aria-live="polite" hidden></div>
+                  </div>
+                  <label>Reason<textarea name="reason" minlength="3" maxlength="500" rows="2" placeholder="Add a reason for the access block" required></textarea></label>
+                  <p id="customer-access-form-status" role="status"></p>
+                  <div class="customer-access-actions customer-access-form-actions">
+                    <button class="button button--secondary" id="customer-access-cancel" type="button">Cancel</button>
+                    <button class="button button--danger" type="submit">Block customer</button>
+                  </div>
+                </form>
+              </section>
+              <p id="customer-access-status" role="status"></p>
+              <div class="customer-access-columns" id="customer-access-columns" aria-hidden="true" hidden><span>Customer or IP</span><span>Blocked access</span><span>Reason</span><span>Activity</span><span></span></div>
+              <div id="customer-access-list" aria-live="polite" aria-busy="true"></div>
             </section>
           </section>
 
