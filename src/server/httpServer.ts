@@ -163,6 +163,7 @@ import {
   ResearchConsentRepository,
   type ResearcherType,
 } from "./researchConsentRepository.js";
+import { CustomerAccessBlocks, parseCustomerAccessBlock } from "./customerAccessBlocks.js";
 import {
   ProductLocationError,
   ProductLocationRepository,
@@ -572,6 +573,9 @@ export function createMonitorServer(
     : undefined;
   const researchConsents = dependencies.fulfillmentDatabase
     ? new ResearchConsentRepository(dependencies.fulfillmentDatabase)
+    : undefined;
+  const customerAccessBlocks = dependencies.fulfillmentDatabase
+    ? new CustomerAccessBlocks(dependencies.fulfillmentDatabase)
     : undefined;
   const fulfillmentRepository = dependencies.fulfillmentDatabase
     ? new FulfillmentRepository(dependencies.fulfillmentDatabase)
@@ -2430,6 +2434,20 @@ export function createMonitorServer(
         response.setHeader("ETag", `\"${document.sha256}\"`);
         if (request.method === "HEAD") response.end();
         else response.end(document.content);
+        return;
+      }
+
+      if (url.pathname === "/api/internal/customer-access-blocks" && request.method === "GET") {
+        if (!affiliateServiceRequestAllowed(request, config)) {
+          json(response, 401, { error: "Storefront service authentication is required" });
+          return;
+        }
+        if (!customerAccessBlocks || !config.affiliateServiceSecret) {
+          json(response, 503, { error: "The access block registry is unavailable" });
+          return;
+        }
+        response.setHeader("Cache-Control", "private, no-store");
+        json(response, 200, await customerAccessBlocks.enforcementSnapshot(config.affiliateServiceSecret));
         return;
       }
 
@@ -5945,6 +5963,53 @@ export function createMonitorServer(
           const message = error instanceof CommerceServiceError ? error.serviceMessage : "The order could not be repeated";
           json(response, error instanceof CommerceServiceError && error.status < 500 ? error.status : 502, { error: message });
         }
+        return;
+      }
+
+      if (url.pathname === "/api/customers/access-blocks" && ["GET", "POST", "PATCH"].includes(request.method || "")) {
+        if (!canAdminister || (request.method !== "GET" && !isLoginOriginAllowed(request, config))) {
+          json(response, 403, { error: "Administrator access is required" });
+          return;
+        }
+        if (!customerAccessBlocks || !config.affiliateServiceSecret) {
+          json(response, 503, { error: "The storefront access block registry is unavailable" });
+          return;
+        }
+        response.setHeader("Cache-Control", "private, no-store");
+        if (request.method === "GET") {
+          json(response, 200, { blocks: await customerAccessBlocks.list() });
+          return;
+        }
+        let input: Record<string, unknown>;
+        try {
+          const value: unknown = JSON.parse(await readBody(request, 8192));
+          if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid request");
+          input = value as Record<string, unknown>;
+        } catch {
+          json(response, 400, { error: "Invalid access block request" });
+          return;
+        }
+        const actor = `${currentUser.displayName} (${currentUser.username})`;
+        if (request.method === "POST") {
+          let block;
+          try { block = parseCustomerAccessBlock(input); }
+          catch (error) { json(response, 400, { error: (error as Error).message }); return; }
+          if (!await customerAccessBlocks.add(block, actor)) {
+            json(response, 409, { error: "An active block already exists for this account or address." });
+            return;
+          }
+        } else {
+          const id = typeof input.id === "string" ? input.id : "";
+          if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
+            json(response, 400, { error: "Invalid access block ID" });
+            return;
+          }
+          if (!await customerAccessBlocks.revoke(id, actor)) {
+            json(response, 404, { error: "No active block was found." });
+            return;
+          }
+        }
+        json(response, 200, { blocks: await customerAccessBlocks.list() });
         return;
       }
 

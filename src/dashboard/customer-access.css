@@ -1,0 +1,24 @@
+.customer-access-dialog {
+  width: min(620px, calc(100% - 32px));
+  max-height: min(85dvh, 760px);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+}
+.customer-access-dialog::backdrop { background: rgb(0 0 0 / 62%); }
+.customer-access-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.customer-access-dialog h2, .customer-access-dialog h3 { margin: 0; }
+#customer-access-form { display: grid; grid-template-columns: 1fr 1.5fr; gap: 12px; margin-top: 20px; }
+#customer-access-form label { display: grid; gap: 6px; font-weight: 600; }
+#customer-access-form :is(input, select, textarea) { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: inherit; font: inherit; }
+.customer-access-reason { grid-column: 1 / -1; }
+#customer-access-form button { justify-self: start; }
+#customer-access-status:empty { display: none; }
+#customer-access-list { margin-top: 20px; }
+#customer-access-list article { position: relative; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+#customer-access-list article p { margin: 5px 0; white-space: pre-wrap; }
+#customer-access-list article button { margin: 9px 0 0; }
+#customer-access-list details { margin-top: 14px; }
+@media (max-width: 500px) { #customer-access-form { grid-template-columns: 1fr; } }

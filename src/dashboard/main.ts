@@ -13,6 +13,7 @@ import { initAffiliateAdmin, loadAffiliateAdmin } from "./affiliates-admin";
 import { initCouponAdmin, loadCoupons } from "./coupons-admin";
 import { initDeliveryMonitor, loadDeliveryMonitor } from "./delivery-monitor";
 import { loadCustomerReviews } from "./customer-reviews";
+import { initCustomerAccess, openCustomerAccess } from "./customer-access";
 import type { AffiliateCommissionSummary } from "../shared/affiliates";
 import {
   TIKTOK_PIXEL_EVENT_KEYS,
@@ -4130,6 +4131,7 @@ function renderCustomerDetail(customer: CustomerProfile): void {
       <div class="customer-profile-facts"><div><span>Customer ID</span><strong>${customer.id ? `#${customer.id}` : "Guest profile"}</strong></div><div><span>Registered</span><strong>${escapeHtml(registered)}</strong></div><div><span>First order</span><strong>${escapeHtml(formatCommerceTimestamp(customer.firstOrderAt))}</strong></div><div><span>Latest order</span><strong>${escapeHtml(formatCommerceTimestamp(customer.lastOrderAt))}</strong></div><div><span>Successful orders</span><strong>${formatNumber(customer.successfulOrderCount)}</strong></div><div><span>Lifetime points earned</span><strong>${formatNumber(customer.pointsEarned)}</strong></div></div>
     </div>
     <section class="customer-detail-section"><div class="customer-section-heading"><div><p class="section-kicker">Contact & fulfillment</p><h3>Saved customer information</h3></div><span>Protected session</span></div><div class="customer-address-grid">${customerAddressCard("Billing profile", customer.billing)}${customerAddressCard("Shipping profile", customer.shipping)}</div></section>
+    ${workspaceSession?.permissions.administer && customer.email ? `<section class="customer-detail-section"><div class="customer-section-heading"><h3>Storefront access</h3><button class="button button--secondary" type="button" data-customer-access-email="${escapeHtml(customer.email)}" data-customer-access-id="${customer.id || 0}">Manage access</button></div></section>` : ""}
     ${recoveryControl}
     <section class="customer-detail-section"><div class="customer-section-heading"><div><p class="section-kicker">Loyalty ledger</p><h3>Points activity</h3></div><span>${customerDirectory?.rewardsLive ? "Live balance + audit history" : "Order-earned points preserved"}</span></div><div class="reward-activity-list">${rewardActivityRows(customer)}</div></section>
     <section class="customer-detail-section"><div class="customer-section-heading"><div><p class="section-kicker">Purchase history</p><h3>Top products</h3></div><span>${formatNumber(customer.topProducts.length)} products</span></div><div class="customer-products-list">${products}</div></section>
@@ -8589,6 +8591,7 @@ async function loadWorkspaceSession(): Promise<void> {
     requiredElement<HTMLElement>("#account-menu-role").textContent = `${role} account`;
     requiredElement<HTMLButtonElement>("#open-user-create").hidden = !workspaceSession.permissions.administer;
     requiredElement<HTMLButtonElement>('[data-view="coupons"]').hidden = !workspaceSession.permissions.administer;
+    requiredElement<HTMLButtonElement>("#open-customer-access").hidden = !workspaceSession.permissions.administer;
     if (!workspaceSession.permissions.administer && location.hash === "#coupons") navigate("overview");
     if (loyaltyData) renderLoyalty();
     if (extensionsData) renderSiteControls();
@@ -11686,6 +11689,11 @@ requiredElement<HTMLButtonElement>("#close-customer-drawer").addEventListener("c
 customerBackdrop.addEventListener("click", closeCustomerDrawer);
 customerDetailContent.addEventListener("click", (event) => {
   const element = event.target instanceof Element ? event.target : null;
+  const access = element?.closest<HTMLButtonElement>("[data-customer-access-email]");
+  if (access) {
+    openCustomerAccess(access.dataset.customerAccessEmail, Number(access.dataset.customerAccessId) || null);
+    return;
+  }
   const recovery = element?.closest<HTMLButtonElement>("[data-generate-password-link]");
   if (recovery) {
     const customerId = Number(recovery.dataset.generatePasswordLink);
@@ -12834,6 +12842,7 @@ initAffiliateAdmin();
 initBulkOrders();
 initCouponAdmin();
 initDeliveryMonitor();
+initCustomerAccess();
 hydrateFastStatisticPreviews();
 renderOverviewFinancials();
 renderInsuranceFund();
